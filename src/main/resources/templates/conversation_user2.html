@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Historique - User2</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f0f2f5;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            margin: 0;
+        }
+
+        header {
+            background-color: #0078FF;
+            color: white;
+            padding: 15px;
+            text-align: center;
+            font-size: 1.2rem;
+            font-weight: bold;
+        }
+
+        #filter-container {
+            background: #e7f0ff;
+            padding: 10px;
+            text-align: center;
+        }
+
+        #filter-container input, #filter-container button {
+            margin: 5px;
+            padding: 5px;
+            font-size: 1rem;
+            border-radius: 5px;
+            border: 1px solid #ccc;
+        }
+
+        #stats-container {
+            background: #f9f9f9;
+            padding: 10px;
+            text-align: center;
+            border-bottom: 1px solid #ccc;
+            font-size: 1rem;
+            color: #333;
+        }
+
+        #chat-container {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            background-color: #fff;
+        }
+
+        .message {
+            max-width: 60%;
+            margin: 8px 0;
+            padding: 10px 15px;
+            border-radius: 15px;
+            position: relative;
+            word-wrap: break-word;
+        }
+
+        .sent {
+            background-color: #DCF8C6; /* Vert clair */
+            align-self: flex-end;
+            border-bottom-right-radius: 0;
+        }
+
+        .received {
+            background-color: #ffffff; /* Blanc */
+            align-self: flex-start;
+            border-bottom-left-radius: 0;
+            border: 1px solid #ddd;
+        }
+
+        .timestamp {
+            font-size: 0.75rem;
+            color: #888;
+            margin-top: 4px;
+            text-align: right;
+        }
+
+        #exportBtn {
+            background-color: #FF5722;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            padding: 6px 12px;
+            font-size: 1rem;
+            cursor: pointer;
+            margin: 5px;
+        }
+    </style>
+</head>
+<body>
+<header>Historique de <b>user2</b></header>
+
+<!-- ✅ Barre de filtre -->
+<div id="filter-container">
+    <label for="start">De :</label>
+    <input type="date" id="startDate" name="startDate">
+    <input type="time" id="startTime" name="startTime" step="1">
+    <label for="end">À :</label>
+    <input type="date" id="endDate" name="endDate">
+    <input type="time" id="endTime" name="endTime" step="1">
+    <button onclick="filterHistory()">Filtrer</button>
+    <button onclick="showAllMessages()">Tout afficher</button>
+    <button id="exportBtn" onclick="exportPDF()">📄 Exporter en PDF</button>
+</div>
+
+<!-- ✅ Petit compteur -->
+<div id="stats-container">
+    📊 Total : 0 | 📨 Envoyés : 0 | 📥 Reçus : 0
+</div>
+
+<!-- Conteneur des messages -->
+<div id="chat-container"></div>
+
+<!-- ✅ Scripts -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+<script>
+    const currentUser = "user2";
+    const otherUser = "user1";
+
+    let allMessages = [];
+
+    function loadFullHistory() {
+        fetch(`/api/historical/conversation/${currentUser}/${otherUser}`)
+            .then(response => response.json())
+            .then(data => {
+                allMessages = data;
+                displayMessages(allMessages);
+            })
+            .catch(err => console.error("Erreur de chargement des messages:", err));
+    }
+
+    function filterHistory() {
+        const startDate = document.getElementById('startDate').value;
+        const startTime = document.getElementById('startTime').value || "00:00:00";
+        const endDate = document.getElementById('endDate').value;
+        const endTime = document.getElementById('endTime').value || "23:59:59";
+
+        if (!startDate || !endDate) {
+            alert("Veuillez entrer une date de début et de fin.");
+            return;
+        }
+
+        const start = new Date(`${startDate}T${startTime}`);
+        const end = new Date(`${endDate}T${endTime}`);
+
+        const filteredMessages = allMessages.filter(msg => {
+            const msgDate = new Date(msg.timestamp);
+            return msgDate >= start && msgDate <= end;
+        });
+
+        displayMessages(filteredMessages);
+    }
+
+    function showAllMessages() {
+        displayMessages(allMessages);
+    }
+
+    function displayMessages(data) {
+        const chatContainer = document.getElementById('chat-container');
+        const statsContainer = document.getElementById('stats-container');
+
+        chatContainer.innerHTML = "";
+
+        if (data.length === 0) {
+            chatContainer.innerHTML = "<p>Aucune discussion trouvée dans cette période.</p>";
+            statsContainer.innerHTML = `📊 Total : 0 | 📨 Envoyés : 0 | 📥 Reçus : 0`;
+            return;
+        }
+
+        let sentCount = 0;
+        let receivedCount = 0;
+
+        data.forEach(msg => {
+            const messageDiv = document.createElement('div');
+
+            if (msg.sender === currentUser) {
+                messageDiv.classList.add('message', 'sent');
+                sentCount++;
+            } else {
+                messageDiv.classList.add('message', 'received');
+                receivedCount++;
+            }
+
+            const date = new Date(msg.timestamp);
+            messageDiv.innerHTML = `
+                <div>${msg.content}</div>
+                <div class="timestamp">${date.toLocaleString()}</div>
+            `;
+
+            chatContainer.appendChild(messageDiv);
+        });
+
+        statsContainer.innerHTML = `📊 Total : ${data.length} | 📨 Envoyés : ${sentCount} | 📥 Reçus : ${receivedCount}`;
+
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+    }
+
+    async function exportPDF() {
+        const { jsPDF } = window.jspdf;
+        const chatContainer = document.getElementById('chat-container');
+        const pdf = new jsPDF('p', 'mm', 'a4');
+
+        await html2canvas(chatContainer, { scale: 2 }).then(canvas => {
+            const imgData = canvas.toDataURL('image/png');
+            const imgProps = pdf.getImageProperties(imgData);
+            const pdfWidth = pdf.internal.pageSize.getWidth();
+            const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
+
+            pdf.addImage(imgData, 'PNG', 0, 10, pdfWidth, pdfHeight);
+        });
+
+        pdf.save(`historique-${currentUser}.pdf`);
+    }
+
+    loadFullHistory();
+</script>
+</body>
+</html>
